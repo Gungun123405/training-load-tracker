@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
+const authRoutes = require('./routes/authRoutes');
 
 
 const { notFound, errorHandler } = require('./middleware/errorHandler');
@@ -20,7 +21,7 @@ app.get('/ready', (req, res) => {
     res.status(503).json({ status: 'not ready' });
 });
 
-
+app.use('/api/auth', authRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
