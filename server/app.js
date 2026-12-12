@@ -2,6 +2,9 @@ const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
 
+
+const { notFound, errorHandler } = require('./middleware/errorHandler');
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -16,5 +19,10 @@ app.get('/ready', (req, res) => {
     }
     res.status(503).json({ status: 'not ready' });
 });
+
+
+
+app.use(notFound);
+app.use(errorHandler);
 
 module.exports = app
