@@ -5,7 +5,8 @@ A MERN web app for logging training sessions and keeping an eye on how quickly y
 Built as the practical challenge for the Frigga Cloud Labs Software Developer Intern application.
 
 - Repository: https://github.com/Gungun123405/training-load-tracker
-- Demo video: **ADD LINK HERE**
+- Demo video: https://drive.google.com/file/d/1pS8oLLea7WtXtRiXP3aflSl8S1cKq_v-/view?usp=sharing
+
 
 ## The problem it solves
 
