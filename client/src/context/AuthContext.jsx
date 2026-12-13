@@ -24,7 +24,11 @@ export function AuthProvider({ children }) {
     api
       .me()
       .then((data) => setUser(data.user))
-      .catch(() => clearToken())
+      .catch((err) => {
+        // only an expired or invalid token should log the user out,
+        // not a temporary network or server problem
+        if (err.status === 401) clearToken();
+      })
       .finally(() => setLoading(false));
   }, []);
 
