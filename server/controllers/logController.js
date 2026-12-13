@@ -5,7 +5,10 @@ const { todayInZone, isValidDateString } = require('../utils/dates');
 const SPORTS = ['football', 'run', 'gym', 'other'];
 
 // only these fields can be set by the client (blocks sneaking in "user" etc.)
-const pickFields = (body = {}) => {
+const pickFields = (body) => {
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+        throw new AppError('Request body must be a JSON object', 400);
+    }
     const out = {};
     ['date', 'sport', 'durationMinutes', 'rpe', 'notes'].forEach((k) => {
         if (body[k] !== undefined) out[k] = body[k];
@@ -17,6 +20,16 @@ const assertNotFuture = (date, timezone) => {
     if (isValidDateString(date) && date > todayInZone(timezone)) {
         throw new AppError('Date cannot be in the future', 400);
     }
+};
+
+// page must be a whole number between 1 and 10000
+const parsePage = (raw) => {
+    if (raw === undefined) return 1;
+    const page = Number(raw);
+    if (!Number.isInteger(page) || page < 1 || page > 10000) {
+        throw new AppError('Invalid page', 400);
+    }
+    return page;
 };
 
 const createLog = async (req, res) => {
@@ -46,7 +59,7 @@ const listLogs = async (req, res) => {
         filter.sport = sport;
     }
 
-    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const page = parsePage(req.query.page);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
 
     const [logs, total] = await Promise.all([

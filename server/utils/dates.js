@@ -7,9 +7,15 @@ const isValidTimeZone = (tz) => {
     }
 };
 
-// "2026-12-12" in the given time zone (en-CA formats as YYYY-MM-DD)
-const todayInZone = (tz = 'UTC') =>
-    new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+// today's date as "YYYY-MM-DD" in the given time zone (en-CA formats this way).
+// Falls back to UTC if a stored time zone is somehow invalid.
+const todayInZone = (tz = 'UTC') => {
+    try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+    } catch {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC' }).format(new Date());
+    }
+};
 
 // true only for real calendar dates written as YYYY-MM-DD
 const isValidDateString = (s) => {
