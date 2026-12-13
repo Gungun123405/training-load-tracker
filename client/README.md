@@ -23,3 +23,7 @@ Open http://localhost:5173. The API server must be running on port 5000
 ## Production
 
 Set `VITE_API_URL` (see `.env.example`) to the deployed API address, then `npm run build`.
+
+## Limitations 
+
+The React client has no automated tests; it was tested manually.
