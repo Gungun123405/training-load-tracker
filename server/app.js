@@ -3,6 +3,8 @@ const cors = require('cors');
 const mongoose = require('mongoose');
 const authRoutes = require('./routes/authRoutes');
 const logRoutes = require('./routes/logRoutes');
+const summaryRoutes = require('./routes/summaryRoutes');
+
 
 
 const { notFound, errorHandler } = require('./middleware/errorHandler');
@@ -24,6 +26,7 @@ app.get('/ready', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/logs', logRoutes);
+app.use('/api/summary', summaryRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
