@@ -7,4 +7,20 @@ const isValidTimeZone = (tz) => {
     }
 };
 
-module.exports = { isValidTimeZone };
+// "2026-12-12" in the given time zone (en-CA formats as YYYY-MM-DD)
+const todayInZone = (tz = 'UTC') =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+
+// true only for real calendar dates written as YYYY-MM-DD
+const isValidDateString = (s) => {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const [y, m, d] = s.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return (
+        dt.getUTCFullYear() === y &&
+        dt.getUTCMonth() === m - 1 &&
+        dt.getUTCDate() === d
+    );
+};
+
+module.exports = { isValidTimeZone, todayInZone, isValidDateString };
