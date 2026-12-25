@@ -4,7 +4,10 @@ const mongoose = require('mongoose');
 const authRoutes = require('./routes/authRoutes');
 const logRoutes = require('./routes/logRoutes');
 const summaryRoutes = require('./routes/summaryRoutes');
+const swaggerUi = require('swagger-ui-express');
+const openapi = require('./docs/openapi');
 
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi));
 
 
 const { notFound, errorHandler } = require('./middleware/errorHandler');
