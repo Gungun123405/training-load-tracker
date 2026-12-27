@@ -265,8 +265,6 @@ I also used a general-purpose AI chat assistant for planning and for guidance wh
 A sixth review, of the React client's API service and authentication context, is recorded in [AI_LOG.md](AI_LOG.md) (Entry 6).
 ### Deploying to a server
 
-A step-by-step guide to running the app on an AWS EC2 server with Docker Compose, including HTTPS, is in [DEPLOY.md](DEPLOY.md).
-
 After you deploy, add under the repository link at the top:
 - Live demo: https://your-address (demo login: demo@example.com / DemoPass123, fictional data)
 
