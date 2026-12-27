@@ -263,6 +263,15 @@ I also used a general-purpose AI chat assistant for planning and for guidance wh
 | 5 | Understand MongoDB aggregation | It explained the pipeline stages and why `aggregate()` does not cast ids | Calculated the expected acute, chronic and ratio by hand and compared them with the API | Summary endpoints whose numbers match the hand calculation |
 
 A sixth review, of the React client's API service and authentication context, is recorded in [AI_LOG.md](AI_LOG.md) (Entry 6).
+### Deploying to a server
+
+A step-by-step guide to running the app on an AWS EC2 server with Docker Compose, including HTTPS, is in [DEPLOY.md](DEPLOY.md).
+
+After you deploy, add under the repository link at the top:
+- Live demo: https://your-address (demo login: demo@example.com / DemoPass123, fictional data)
+
+And in "Known limitations", delete the "No rate limiting" line (it now exists) and change the cloud line to say the app has been deployed to a single AWS EC2 instance with Docker Compose, without autoscaling or managed backups.
+
 
 ## Design decisions
 

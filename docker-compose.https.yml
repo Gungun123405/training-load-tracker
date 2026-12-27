@@ -1,0 +1,27 @@
+# Adds automatic HTTPS in front of the app using Caddy (it gets a free certificate for DOMAIN).
+# Start everything with:
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+# Needs DOMAIN=your.domain.example in .env, with that name pointing at this server's public IP.
+services:
+  server:
+    environment:
+      TRUST_PROXY: "2"   # two proxies now sit in front of the API: Caddy and nginx
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - client
+
+volumes:
+  caddy-data:
+  caddy-config:
