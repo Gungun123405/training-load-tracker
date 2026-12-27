@@ -101,6 +101,11 @@ describe('infrastructure and error handling', () => {
         expect(res.status).toBe(400);
         expect(res.body.message).toBe('Invalid JSON');
     });
+
+    test('API docs are served at /docs', async () => {
+        const res = await request(app).get('/docs/');
+        expect(res.status).toBe(200);
+    });
 });
 
 // ---------- auth ----------
@@ -328,5 +333,16 @@ describe('summary', () => {
     test('summary requires authentication', async () => {
         const res = await request(app).get('/api/summary');
         expect(res.status).toBe(401);
+    });
+
+    test('summary includes an EWMA block', async () => {
+        const { token } = await makeUser();
+        await createLog(token, { durationMinutes: 60, rpe: 7 }); // 420 today
+        const res = await request(app).get('/api/summary').set(auth(token));
+        expect(res.status).toBe(200);
+        expect(res.body.ewma.acute).toBe(420);
+        expect(res.body.ewma.chronic).toBe(420);
+        expect(res.body.ewma.ratio).toBe(1);
+        expect(res.body.ewma.status).toBe('insufficient_data');
     });
 });

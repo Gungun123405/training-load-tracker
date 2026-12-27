@@ -1,0 +1,49 @@
+# Runs the whole app with one command:  docker compose up --build
+# Needs a file named .env next to this one containing JWT_SECRET=... (see .env.example)
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  server:
+    build: ./server
+    restart: unless-stopped
+    environment:
+      PORT: 5000
+      MONGO_URI: mongodb://mongo:27017/trainingtracker
+      JWT_SECRET: ${JWT_SECRET:?Create a .env file next to docker-compose.yml with JWT_SECRET=...}
+      JWT_EXPIRES_IN: 7d
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      # only reachable from the machine itself; the outside world goes through the client (nginx)
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5000/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  client:
+    build: ./client
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      # the web app. Locally it is http://localhost:8080; on a server set CLIENT_PORT=80 in .env
+      - "${CLIENT_PORT:-8080}:80"
+
+volumes:
+  mongo-data:

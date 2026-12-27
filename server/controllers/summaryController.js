@@ -1,6 +1,7 @@
 const TrainingLog = require('../models/TrainingLog');
 const AppError = require('../utils/AppError');
 const { computeAcwr } = require('../utils/acwr');
+const { computeEwma, WINDOW_DAYS } = require('../utils/ewma');
 const { todayInZone, addDays } = require('../utils/dates');
 
 // One row per day that had sessions: { date, load, sessions }.
@@ -21,22 +22,22 @@ const dailyLoads = (userId, from, to) =>
         { $project: { _id: 0, date: '$_id', load: 1, sessions: 1 } },
     ]);
 
-// GET /api/summary : acute, chronic, ratio, status and the last 28 days
+// GET /api/summary : rolling-window ratio, EWMA ratio and the last 28 days
 const getSummary = async (req, res) => {
     const today = todayInZone(req.user.timezone);
 
+    // one query covers both methods: the rolling window only looks at the last 28 days,
+    // the EWMA walks forward from up to WINDOW_DAYS days ago
     const [dailyTotals, first] = await Promise.all([
-        dailyLoads(req.user._id, addDays(today, -27), today),
+        dailyLoads(req.user._id, addDays(today, -(WINDOW_DAYS - 1)), today),
         TrainingLog.findOne({ user: req.user._id }).sort({ date: 1 }).select('date'),
     ]);
 
-    const result = computeAcwr({
-        dailyTotals,
-        today,
-        firstLogDate: first ? first.date : null,
-    });
+    const firstLogDate = first ? first.date : null;
+    const rolling = computeAcwr({ dailyTotals, today, firstLogDate });
+    const ewma = computeEwma({ dailyTotals, today, firstLogDate });
 
-    res.json({ today, timezone: req.user.timezone, ...result });
+    res.json({ today, timezone: req.user.timezone, ...rolling, ewma });
 };
 
 // GET /api/summary/weekly?weeks=8 : total load per 7-day block, oldest first
