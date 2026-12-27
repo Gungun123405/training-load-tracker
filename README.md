@@ -1,11 +1,11 @@
 # Training Load Tracker
 
-A MERN web app for logging training sessions and keeping an eye on how quickly your workload is changing. Each session gets a load score, and the dashboard compares your last 7 days with your last 28 days using the acute:chronic workload ratio (ACWR).
+A MERN web app for logging training sessions and keeping an eye on how quickly your workload is changing. Each session gets a load score, and the dashboard compares your last 7 days with your last 28 days using the acute:chronic workload ratio (ACWR), calculated two ways: a rolling window and an exponentially weighted moving average (EWMA).
 
 Built as the practical challenge for the Frigga Cloud Labs Software Developer Intern application.
 
 - Repository: https://github.com/Gungun123405/training-load-tracker
-- Demo video: **ADD LINK HERE**
+- Demo video: https://drive.google.com/file/d/1pS8oLLea7WtXtRiXP3aflSl8S1cKq_v-/view
 
 ## The problem it solves
 
@@ -26,20 +26,25 @@ Athletes and regular gym-goers often ramp up training faster than their bodies a
 - Register and log in with email and password. Passwords are hashed with bcrypt and sessions use signed JWTs.
 - Log, edit and delete training sessions (date, sport, duration, RPE, notes), with filters by sport and date range and server-side pagination.
 - Per-session load is computed as **RPE × minutes**.
-- Dashboard with acute load, chronic load, the ratio, a status label (low, optimal, caution, high), a 28-day progress indicator, and weekly and daily load charts.
+- Dashboard with acute load, chronic load, the ratio computed two ways, a status label (low, optimal, caution, high), a 28-day progress indicator, and weekly and daily load charts.
 - Every user sees only their own data.
 - Time-zone aware: each user's time zone is detected at registration, so "today" and "the last 7 days" mean the right thing for them.
 - Input validation on the client, in the controllers and in the database schema, with one consistent JSON error format.
+- Interactive API documentation (OpenAPI and Swagger UI) at `/docs`.
+- One-command Docker Compose setup.
 
 ## Technologies
 
 | Layer | Technology |
 |---|---|
-| Database | MongoDB (Atlas) with Mongoose |
+| Database | MongoDB (Atlas, or a container) with Mongoose |
 | Backend | Node.js, Express 5 |
 | Frontend | React 18, Vite, React Router, Recharts |
 | Auth | bcryptjs, jsonwebtoken |
-| Testing | Jest, Supertest, mongodb-memory-server |
+| API docs | OpenAPI 3, Swagger UI |
+| Containers | Docker, Docker Compose, nginx |
+| Backend tests | Jest, Supertest, mongodb-memory-server |
+| Frontend tests | Vitest, React Testing Library |
 
 ## How the ACWR works
 
@@ -59,6 +64,15 @@ Two more statuses: `insufficient_data` (the user's first log is less than 28 day
 
 These bands are conventions from the sports-science literature, not medical thresholds. ACWR is a screening heuristic and its statistical validity is debated by researchers. The app presents it as a workload-trend indicator, not as an injury predictor or medical advice.
 
+### Two ways of calculating the ratio
+
+The dashboard shows two versions side by side.
+
+- **Rolling window (main):** a plain average of the last 7 days divided by a plain average of the last 28 days. Easy to explain, but a hard session counts fully for 28 days and then vanishes all at once.
+- **Exponentially weighted (EWMA):** each day updates a running average, `ewma = alpha × today's load + (1 − alpha) × yesterday's ewma`, with `alpha = 2 / (N + 1)` (0.25 for the 7-day average, about 0.069 for the 28-day one). Recent days count for more and old days fade out gradually. The calculation walks forward from the first log, or from 84 days ago if that is later, and starts from the average load of the first week. Days with no session count as 0.
+
+The two use the same status bands, which are conventions calibrated for the rolling version, so treat the EWMA status as a second opinion. An EWMA depends on its starting value, so it is less reliable on short histories (starting from a single day's load gave a noticeably different ratio on my sample data, which is why I start from the first week's average). No status is shown until 28 days of history exist.
+
 ## Application architecture
 
 ```
@@ -75,33 +89,40 @@ A request to add a session travels like this:
 3. `logController.js` whitelists the allowed fields, checks the date against the user's own "today", and saves the log with the user's id.
 4. Any error is thrown as an `AppError` or a library error and caught by the central `errorHandler`, which returns `{ message, details }`.
 
-The summary endpoint uses a MongoDB aggregation (`$match`, `$group`, `$sum`, `$multiply`, `$sort`, `$project`) to total load per day. A separate pure function, `utils/acwr.js`, fills in rest days and computes the ratio, so the maths is unit-tested without a database.
+The summary endpoint uses a MongoDB aggregation (`$match`, `$group`, `$sum`, `$multiply`, `$sort`, `$project`) to total load per day. Two separate pure functions, `utils/acwr.js` (rolling) and `utils/ewma.js` (exponentially weighted), fill in rest days and compute the ratios, so the maths is unit-tested without a database.
 
 ### Project structure
 
 ```
 training-load-tracker/
 ├── client/
-│   └── src/
-│       ├── pages/         Login, Register, Dashboard, Logs
-│       ├── components/    LogForm, LogList, StatusCard, LoadCharts, Navbar
-│       ├── context/       AuthContext
-│       ├── services/      api.js (all server calls)
-│       └── utils/
+│   ├── src/
+│   │   ├── pages/         Login, Register, Dashboard, Logs
+│   │   ├── components/    LogForm, LogList, StatusCard, LoadCharts, Navbar
+│   │   ├── context/       AuthContext
+│   │   ├── services/      api.js (all server calls)
+│   │   └── utils/
+│   ├── Dockerfile         builds the app and serves it with nginx
+│   └── nginx.conf         serves the app and forwards /api to the server
 ├── server/
 │   ├── config/            database connection
 │   ├── models/            User, TrainingLog
 │   ├── routes/            auth, logs, summary
 │   ├── controllers/       auth, logs, summary
 │   ├── middleware/        auth (protect), errorHandler
-│   ├── utils/             acwr.js, dates.js, AppError, generateToken
-│   └── tests/             unit tests and API tests
+│   ├── utils/             acwr.js, ewma.js, dates.js, AppError, generateToken
+│   ├── docs/              openapi.js (the API description)
+│   ├── tests/             unit tests and API tests
+│   └── Dockerfile
 ├── docs/screenshots/      images used in this README
+├── docker-compose.yml     app, API and MongoDB together
 ├── AI_LOG.md              detailed Code0 usage log
 └── README.md
 ```
 
 ### API endpoints
+
+The full, interactive description is at http://localhost:5000/docs.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
@@ -111,9 +132,10 @@ training-load-tracker/
 | POST | `/api/logs` | yes | Create a session |
 | GET | `/api/logs` | yes | List sessions (`sport`, `from`, `to`, `page`, `limit`) |
 | GET / PUT / DELETE | `/api/logs/:id` | yes | Read, update, delete one session |
-| GET | `/api/summary` | yes | Acute, chronic, ratio, status, last 28 days |
+| GET | `/api/summary` | yes | Rolling and EWMA ratios, status, last 28 days |
 | GET | `/api/summary/weekly?weeks=8` | yes | Total load per 7-day block |
 | GET | `/health`, `/ready` | no | Liveness and readiness (database connected) |
+| GET | `/docs` | no | Interactive API documentation |
 
 ## Setup and installation
 
@@ -122,6 +144,7 @@ training-load-tracker/
 - Node.js 20 or later (22 recommended) and npm
 - A free MongoDB Atlas cluster (M0), or a local MongoDB
 - Git
+- Docker Desktop (optional, only for the Docker route below)
 
 ### 1. Clone
 
@@ -184,21 +207,36 @@ npm run dev        # app on http://localhost:5173
 
 Open http://localhost:5173, register an account, and add a few sessions on the Logs page. The dashboard fills in as you add data. The ratio only becomes a real status after 28 days of history, and until then it shows "Not enough data" with a progress bar. To see a populated dashboard quickly, log sessions with dates across the last five weeks.
 
+### Run with Docker (alternative)
+
+This starts MongoDB, the API and the web app together, with no Atlas account needed.
+
+```bash
+cp .env.example .env     # on Windows: copy .env.example .env, then set JWT_SECRET inside it
+docker compose up --build
+```
+
+- Web app: http://localhost:8080 (nginx serves the React build and forwards `/api` to the server)
+- API and docs: http://localhost:5000 and http://localhost:5000/docs
+- MongoDB runs in its own container with a named volume, so data survives restarts. Stop with `docker compose down`; add `-v` to delete the data too.
+- The Docker database starts empty, so register a new account there.
+- The database container is not published to the host and has no authentication, which is fine for local use. Do not expose it publicly as is.
+
 ## Testing
 
 ```bash
 cd server
-npm test
+npm test        # unit tests and API tests
+
+cd ../client
+npm test        # component tests
 ```
 
-The suite has two parts:
+- **Backend unit tests** for the ACWR and EWMA calculators and the date helpers: equal days, spikes, rest days counted as zero, zero chronic load, insufficient history, status boundaries, a hand-calculated EWMA and a closed-form check, a hard day fading gradually instead of dropping out of the window, day arithmetic across month and leap-year boundaries, and the same instant giving different dates in different time zones.
+- **Backend API tests** (Supertest with an in-memory MongoDB, so your real data is never touched): registration and login, validation failures, password limits, rejection of NoSQL-injection-style input, token tampering, ownership isolation (one user gets 404 for another user's log, which stays unchanged), and summary values checked against a hand calculation.
+- **Frontend component tests** (Vitest and React Testing Library): the status card in each state, the log form (load preview, payload, server errors, edit mode), the login page, the error box, and the date and status helpers.
 
-- **Unit tests** for the ACWR calculator and date helpers: equal days, spikes, rest days counted as zero, zero chronic load, insufficient history, status boundaries, day arithmetic across month and leap-year boundaries, and the same instant giving different dates in different time zones.
-- **API tests** (Supertest with an in-memory MongoDB, so your real data is never touched): registration and login, validation failures, password limits, rejection of NoSQL-injection-style input, token tampering, ownership isolation (one user gets 404 for another user's log, which stays unchanged), and summary values checked against a hand calculation.
-
-The first run downloads a MongoDB binary, so it can take a few minutes. The API tests pass `runtimeAdapters` when connecting, which works around a MongoDB driver 7.6 issue that appears under Jest.
-
-The React client has no automated tests; it was tested manually using the checklist below.
+The first backend run downloads a MongoDB binary, so it can take a few minutes. The API tests pass `runtimeAdapters` when connecting, which works around a MongoDB driver 7.6 issue that appears under Jest.
 
 ### Manual test checklist
 
@@ -207,7 +245,7 @@ The React client has no automated tests; it was tested manually using the checkl
 - [x] Validation errors shown for RPE above 10, a future date, and an unknown sport
 - [x] A second user cannot see or change the first user's sessions
 - [x] Filters and pagination on the Logs page
-- [x] Dashboard values match a hand calculation (acute 214.29, chronic 153.39, ratio 1.4 for the sample data)
+- [x] Dashboard values match a hand calculation (acute 214.29, chronic 153.39, rolling ratio 1.4 for the sample data)
 - [x] Expired or invalid token logs the user out
 
 ## AI development experience: how I used Code0
@@ -229,7 +267,8 @@ A sixth review, of the React client's API service and authentication context, is
 ## Design decisions
 
 - **Calendar dates stored as `YYYY-MM-DD` strings,** not timestamps. Grouping by day is then always correct, whatever time zone the server runs in.
-- **ACWR is calculated on request,** not stored. It is derived data, and storing it would leave stale numbers after any edit or delete.
+- **Both ratios are calculated on request,** not stored. They are derived data, and storing them would leave stale numbers after any edit or delete.
+- **The EWMA starts from the average of the first week,** not from a single day, because one day's load is a poor starting value.
 - **Not-found and not-yours both return 404,** so one user cannot discover another user's ids.
 - **Writable fields are whitelisted,** which blocks mass assignment of fields like `user`.
 - **The same vague message for a wrong email or a wrong password,** so the API does not reveal which emails have accounts.
@@ -239,21 +278,21 @@ A sixth review, of the React client's API service and authentication context, is
 - **No rate limiting** on the auth endpoints (found in my Code0 security review and deferred). Behind a proxy, `trust proxy` would also need configuring.
 - **The JWT is stored in `localStorage`,** which is readable by injected scripts. httpOnly cookies would be safer.
 - **Logging out in one browser tab does not update other open tabs.** Their next request fails and they are logged out then (found in the Code0 review of the client).
-- **No automated tests for the React client;** it was tested manually.
+- **The client tests cover key components and pages,** not every screen, and there are no end-to-end browser tests.
+- **The EWMA status uses bands calibrated for the rolling ratio** and is less reliable on short histories.
 - **No refresh tokens, password reset or email verification.** Tokens simply expire after 7 days.
 - **The time zone is detected once at registration** from the browser, and there is no settings page to change it yet.
 - **ACWR is a contested heuristic.** The status bands are conventions, and the app is not medical advice.
 - **The set of sports is fixed** (football, run, gym, other).
 - **Integration tests use a driver workaround** (`runtimeAdapters`) because of a MongoDB driver 7.6 issue under Jest.
-- **No deployment, Docker setup or CI pipeline** in this version. Atlas must allow the server's IP address.
+- **No cloud deployment or CI pipeline** yet. The Docker setup is meant for local use and is not hardened for production (no TLS, and MongoDB has no authentication).
 
 ## Future work
 
-- Exponentially weighted ACWR, which avoids the cliff when an old hard day leaves the window
+- Deploy to the cloud and add a GitHub Actions pipeline that runs the tests
 - Weekly training monotony and strain
 - Daily wellness check-ins (sleep, soreness) shown next to load
 - Sport-specific fields (distance, pace)
 - CSV import and export
-- Dockerfile, GitHub Actions CI and a free-tier deployment
 - Rate limiting and httpOnly cookie sessions
 - Cross-tab session synchronisation using the browser `storage` event
