@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main, tier2]
+  pull_request:
+    branches: [main]
+
+# the workflow only needs to read the repository
+permissions:
+  contents: read
+
+# a newer push to the same branch cancels the run that is still going
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      # where mongodb-memory-server keeps the MongoDB binary it downloads, so it can be cached
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.cache/mongodb-binaries
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Cache the MongoDB binary used by the API tests
+        uses: actions/cache@v4
+        with:
+          path: .cache/mongodb-binaries
+          key: mongodb-binary-${{ runner.os }}-${{ hashFiles('server/package-lock.json') }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit and API tests
+        run: npm test
+
+  client:
+    name: Client tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run component tests
+        run: npm test
+
+      - name: Build the production bundle
+        run: npm run build
+
+  docker:
+    name: Docker Compose smoke test
+    runs-on: ubuntu-latest
+    needs: [server, client]
+    env:
+      # a throwaway secret, only for this test run
+      JWT_SECRET: ci-only-secret-not-used-anywhere-else
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the compose files are valid
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.https.yml config --quiet
+        env:
+          DOMAIN: ci.example.com
+
+      - name: Build the images and start the stack
+        run: docker compose up -d --build --wait --wait-timeout 180
+
+      - name: Check the running stack
+        run: |
+          # the React app is served by nginx
+          curl -fsS http://localhost:8080/ | grep -q "Training Load Tracker"
+          # the API reports that the database is connected
+          curl -fsS http://localhost:5000/ready | grep -q ready
+          # the API docs are reachable through nginx
+          curl -fsS -o /dev/null http://localhost:8080/docs/
+          # a protected route refuses requests without a token, through nginx
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/auth/me)" = "401"
+
+      - name: Show container logs if something failed
+        if: failure()
+        run: docker compose logs --no-color --tail 100
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
